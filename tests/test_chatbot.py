@@ -21,6 +21,7 @@ from sql_engine import (
     limpiar_sql_crudo,
     parsear_respuesta_llm,
     tiene_resultados_validos,
+    usuario_pidio_grafico,
     validar_datos_para_grafico,
     validar_sql_seguro,
 )
@@ -313,3 +314,11 @@ def test_parsear_respuesta_llm_ignora_llaves_en_razonamiento() -> None:
     sql, grafico = parsear_respuesta_llm(respuesta_con_ruido)
     assert sql == "SELECT Producto FROM ventas LIMIT 1;"
     assert grafico == "tabla"
+
+
+def test_usuario_pidio_grafico() -> None:
+    assert usuario_pidio_grafico("Ventas en un gráfico de barras") is True
+    assert usuario_pidio_grafico("Evolución de ventas en líneas") is True
+    assert usuario_pidio_grafico("Distribución en torta por producto") is True
+    assert usuario_pidio_grafico("¿Cuál es el producto más vendido?") is False
+    assert usuario_pidio_grafico("Total vendido de la línea de ropa") is False
