@@ -129,14 +129,6 @@ def construir_prompt_sql(entorno: str) -> str:
        (ej. 'invierno', 'verano', 'electrónica'), devuelve EXACTAMENTE esta consulta:
        SELECT 'Lo siento, solo puedo responder sobre las categorías oficiales (Ropa, Calzado, Accesorios).' AS Mensaje;
 
-    MEMORIA CONVERSACIONAL:
-    - Revisa el HISTORIAL RECIENTE solo si la pregunta actual hace referencia explícita a un
-      turno anterior (ej. "¿Y cuánto facturó?", "¿Y el tercero?", "¿Y su precio?").
-    - Si la pregunta actual es autocontenida o cambia de tema, ignora el historial.
-
-    HISTORIAL RECIENTE:
-    {{historial}}
-
     EJEMPLOS DE CÓDIGO (Aprende de estos patrones):
     Usuario: ¿Cuál es el producto más vendido?
     SQL: SELECT Producto, SUM(Unidades_Vendidas) AS Total_Unidades FROM ventas GROUP BY Producto ORDER BY Total_Unidades DESC LIMIT 1;
@@ -147,11 +139,30 @@ def construir_prompt_sql(entorno: str) -> str:
     Usuario: ¿Cuál es el total de ventas de remeras y guantes?
     SQL: SELECT SUM(Unidades_Vendidas) AS Total_Unidades FROM ventas WHERE LOWER(Producto) IN ('camisetas', 'guantes');
 
+    Ejemplo de seguimiento con historial previo (Resultado anterior: Producto='Zapatos', Total_Unidades=120):
+    Usuario: ¿Y cuánto facturó?
+    SQL: SELECT SUM(Unidades_Vendidas * Precio_Unitario) AS Facturacion FROM ventas WHERE LOWER(Producto) = 'zapatos';
+
+    Ejemplo de seguimiento de ranking (Turno anterior ordenó por Precio_Unitario DESC):
+    Usuario: ¿Y el segundo?
+    SQL: SELECT Producto, Precio_Unitario FROM ventas ORDER BY Precio_Unitario DESC LIMIT 1 OFFSET 1;
+
     Usuario: ¿Cómo está el clima?
     SQL: SELECT 'Lo siento, como Analista de BI solo puedo realizar cruces lógicos sobre el reporte de ventas.' AS Mensaje;
 
     Usuario: Dame el total de ventas de indumentaria de invierno.
     SQL: SELECT 'Lo siento, solo puedo responder sobre las categorías oficiales (Ropa, Calzado, Accesorios).' AS Mensaje;
+
+    REGLA OBLIGATORIA DE MEMORIA CONVERSACIONAL:
+    - Si la PREGUNTA DEL USUARIO empieza con "¿Y...", usa sujeto tácito ("facturó", "vendió",
+      "costó") o pronombres ("su", "ese", "el segundo", "el tercero"), DEBES resolver el
+      producto o criterio usando el último turno del HISTORIAL RECIENTE y aplicar el filtro
+      WHERE o el ORDER BY correspondiente. Nunca devuelvas el total general si el turno
+      anterior devolvió un producto específico.
+    - Si la pregunta actual es autocontenida o cambia de tema, ignora el historial.
+
+    HISTORIAL RECIENTE:
+    {{historial}}
 
     PREGUNTA DEL USUARIO: {{pregunta}}
 
@@ -175,6 +186,24 @@ def construir_prompt_sql(entorno: str) -> str:
     """
 
 
+def _formatear_muestra_resultados(resultados: list, columnas: list[str] | None) -> str:
+    """Formatea una muestra legible de filas para el contexto conversacional."""
+    if not resultados:
+        return "Sin resultados"
+
+    filas_texto: list[str] = []
+    for fila in resultados[:3]:
+        if columnas and len(columnas) == len(fila):
+            pares = [
+                f"{col}={repr(val) if isinstance(val, str) else val}"
+                for col, val in zip(columnas, fila, strict=False)
+            ]
+            filas_texto.append(", ".join(pares))
+        else:
+            filas_texto.append(str(fila))
+    return " | ".join(filas_texto)
+
+
 def construir_contexto_conversacional(mensajes: list[dict], max_turnos: int = 3) -> str:
     """Resume las últimas interacciones válidas (pregunta, SQL y muestra) para contexto."""
     turnos: list[str] = []
@@ -188,12 +217,13 @@ def construir_contexto_conversacional(mensajes: list[dict], max_turnos: int = 3)
         elif role == "assistant" and isinstance(content, dict) and ultima_pregunta:
             query = str(content.get("query", "")).strip()
             resultados = content.get("resultados") or []
+            columnas = content.get("columnas")
             if query and "Lo siento" not in query:
-                resumen_res = str(resultados[:3]) if resultados else "Sin resultados"
+                resumen_res = _formatear_muestra_resultados(resultados, columnas)
                 turnos.append(
                     f"- Usuario: {ultima_pregunta}\n"
                     f"  SQL: {query}\n"
-                    f"  Resultado (muestra): {resumen_res}"
+                    f"  Resultado: {resumen_res}"
                 )
             ultima_pregunta = None
 
