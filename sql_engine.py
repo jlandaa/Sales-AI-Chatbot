@@ -221,9 +221,7 @@ def construir_contexto_conversacional(mensajes: list[dict], max_turnos: int = 3)
             if query and "Lo siento" not in query:
                 resumen_res = _formatear_muestra_resultados(resultados, columnas)
                 turnos.append(
-                    f"- Usuario: {ultima_pregunta}\n"
-                    f"  SQL: {query}\n"
-                    f"  Resultado: {resumen_res}"
+                    f"- Usuario: {ultima_pregunta}\n  SQL: {query}\n  Resultado: {resumen_res}"
                 )
             ultima_pregunta = None
 
