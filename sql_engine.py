@@ -51,6 +51,17 @@ NON_CURRENCY_HINT_PATTERN = re.compile(
     re.IGNORECASE,
 )
 
+CHART_REQUEST_PATTERN = re.compile(
+    r"\b(gr[aá]fic\w*|barras?|torta|pastel|anillo|dona|"
+    r"dispersi[oó]n|scatter|histograma|chart)\b|\ben\s+l[ií]neas?\b",
+    re.IGNORECASE,
+)
+
+
+def usuario_pidio_grafico(pregunta: str) -> bool:
+    """Detecta si la pregunta del usuario solicita explícitamente un gráfico."""
+    return bool(CHART_REQUEST_PATTERN.search(pregunta))
+
 
 class SQLSecurityError(ValueError):
     """Excepción lanzada cuando una consulta SQL incumple las reglas de seguridad."""
