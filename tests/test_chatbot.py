@@ -196,24 +196,27 @@ def test_construir_contexto_conversacional_y_prompts_por_dialecto() -> None:
             "content": {
                 "query": "SELECT Producto, SUM(Unidades_Vendidas) FROM ventas GROUP BY Producto",
                 "resultados": [["Medias", 200]],
+                "columnas": ["Producto", "Total_Unidades"],
             },
         },
     ]
     contexto = construir_contexto_conversacional(mensajes, max_turnos=2)
-    assert "Medias" in contexto
+    assert "Producto='Medias'" in contexto
     assert "clima" not in contexto
 
     prompt_cloud = construir_prompt_sql("CLOUD")
     assert "Google BigQuery" in prompt_cloud
     assert "FORMAT_DATE" in prompt_cloud
     assert "SAFE_DIVIDE" in prompt_cloud
-    assert "{historial}" in prompt_cloud and "{pregunta}" in prompt_cloud
+    assert prompt_cloud.index("EJEMPLOS DE CÓDIGO") < prompt_cloud.index("{historial}")
+    assert prompt_cloud.index("{historial}") < prompt_cloud.index("{pregunta}")
 
     prompt_local = construir_prompt_sql("LOCAL")
     assert "SQLite" in prompt_local
     assert "strftime" in prompt_local
     assert "NULLIF" in prompt_local
-    assert "{historial}" in prompt_local and "{pregunta}" in prompt_local
+    assert prompt_local.index("EJEMPLOS DE CÓDIGO") < prompt_local.index("{historial}")
+    assert prompt_local.index("{historial}") < prompt_local.index("{pregunta}")
 
 
 def test_historial_sqlite_persistencia_y_limpieza(tmp_path: Path) -> None:
