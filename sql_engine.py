@@ -1,6 +1,8 @@
 import json
+import math
 import re
 import sqlite3
+from decimal import Decimal
 
 VALID_CHART_TYPES = {
     "metrica",
@@ -40,205 +42,77 @@ FORBIDDEN_SQL_PATTERN = re.compile(
 
 STRING_LITERAL_PATTERN = re.compile(r"'(?:\\.|''|[^'\\])*'|\"(?:\\.|\"\"|[^\"\\])*\"")
 
+CURRENCY_HINT_PATTERN = re.compile(
+    r"(precio|factur|ingreso|monto|importe|plata|dinero|pesos|usd|venta_total)",
+    re.IGNORECASE,
+)
+NON_CURRENCY_HINT_PATTERN = re.compile(
+    r"(porcent|pct|ratio|tasa|unidad|cant|count|fecha|mes|semana|anio|año)",
+    re.IGNORECASE,
+)
+
 
 class SQLSecurityError(ValueError):
     """Excepción lanzada cuando una consulta SQL incumple las reglas de seguridad."""
 
 
-def limpiar_sql_crudo(texto: str) -> str:
-    """Elimina bloques Markdown, prefijos 'SQL:' y espacios sobrantes."""
-    limpio = re.sub(r"```(?:sql)?", "", texto, flags=re.IGNORECASE).replace("```", "").strip()
-    limpio = re.sub(r"^SQL\s*:\s*", "", limpio, flags=re.IGNORECASE).strip()
-    return limpio
+def construir_prompt_sql(entorno: str) -> str:
+    """Genera el prompt Text-to-SQL adaptado al motor activo (BigQuery o SQLite)."""
+    es_cloud = entorno.strip().upper() == "CLOUD"
 
-
-def extraer_texto_respuesta_llm(respuesta: object) -> str:
-    """Extrae texto desde str o AIMessage (incluyendo bloques o reasoning_content)."""
-    if isinstance(respuesta, str):
-        return respuesta.strip()
-
-    content = getattr(respuesta, "content", "")
-    if isinstance(content, str) and content.strip():
-        return content.strip()
-
-    if isinstance(content, list):
-        partes = [
-            bloque.get("text", "") if isinstance(bloque, dict) else str(bloque)
-            for bloque in content
-        ]
-        texto_bloques = "\n".join(p for p in partes if p).strip()
-        if texto_bloques:
-            return texto_bloques
-
-    additional_kwargs = getattr(respuesta, "additional_kwargs", None)
-    if isinstance(additional_kwargs, dict):
-        for clave in ("reasoning_content", "reasoning"):
-            valor = additional_kwargs.get(clave)
-            if isinstance(valor, str) and valor.strip():
-                return valor.strip()
-
-    return ""
-
-
-def _extraer_objetos_json(texto: str) -> list[dict]:
-    """Extrae todos los objetos JSON válidos embebidos en el texto."""
-    decoder = json.JSONDecoder(strict=False)
-    objetos: list[dict] = []
-    idx = 0
-    longitud = len(texto)
-
-    while idx < longitud:
-        pos = texto.find("{", idx)
-        if pos == -1:
-            break
-        try:
-            obj, end_idx = decoder.raw_decode(texto, pos)
-            if isinstance(obj, dict):
-                objetos.append(obj)
-            idx = end_idx
-        except json.JSONDecodeError:
-            idx = pos + 1
-
-    return objetos
-
-
-def parsear_respuesta_llm(respuesta_llm: str) -> tuple[str, str]:
-    """Extrae (sql, tipo_grafico) desde JSON estructurado o SQL plano como fallback."""
-    texto = respuesta_llm.strip()
-
-    for data in reversed(_extraer_objetos_json(texto)):
-        data_norm = {str(k).strip().lower(): v for k, v in data.items()}
-        raw_sql = data_norm.get("sql") or data_norm.get("query") or ""
-        query = limpiar_sql_crudo(str(raw_sql)) if raw_sql else ""
-        if query:
-            raw_grafico = data_norm.get("grafico") or data_norm.get("chart") or "texto"
-            grafico = str(raw_grafico).strip().lower()
-            if grafico not in VALID_CHART_TYPES:
-                grafico = "texto"
-            return query, grafico
-
-    return limpiar_sql_crudo(texto), "texto"
-
-
-def _remover_literales_texto(query: str) -> str:
-    """Enmascara literales entre comillas simples y dobles para evitar falsos positivos."""
-    return STRING_LITERAL_PATTERN.sub("''", query)
-
-
-def validar_sql_seguro(query: str) -> str:
-    """Valida que la consulta sea estrictamente de lectura (SELECT/WITH) y sin inyección."""
-    limpia = limpiar_sql_crudo(query)
-    if not limpia:
-        raise SQLSecurityError("La consulta SQL generada está vacía.")
-
-    if limpia.endswith(";"):
-        limpia = limpia[:-1].strip()
-
-    sin_literales = _remover_literales_texto(limpia)
-
-    if "--" in sin_literales or "/*" in sin_literales or "*/" in sin_literales:
-        raise SQLSecurityError("No se permiten comentarios SQL en las consultas generadas.")
-
-    if ";" in sin_literales:
-        raise SQLSecurityError("No se permiten múltiples sentencias SQL en una misma consulta.")
-
-    if not re.match(r"^(SELECT|WITH)\b", sin_literales, re.IGNORECASE):
-        raise SQLSecurityError(
-            "Solo se permiten consultas de lectura que comiencen con SELECT o WITH."
+    if es_cloud:
+        reglas_dialecto = """MOTOR SQL ACTIVO: Google BigQuery (Standard SQL).
+    - NUNCA uses funciones de SQLite como strftime(...) ni sintaxis de PostgreSQL como
+      DATE_TRUNC('month', Fecha_Venta) (ese orden rompe BigQuery).
+    - Para agrupar por mes usa: FORMAT_DATE('%Y-%m', CAST(Fecha_Venta AS DATE))
+    - Para agrupar por semana usa: FORMAT_DATE('%G-W%V', CAST(Fecha_Venta AS DATE))
+    - Para extraer año o mes usa: EXTRACT(YEAR FROM CAST(Fecha_Venta AS DATE)) o
+      EXTRACT(MONTH FROM CAST(Fecha_Venta AS DATE)).
+    - Para cualquier división o porcentaje usa SIEMPRE SAFE_DIVIDE(numerador, denominador)
+      para evitar errores de división por cero."""
+        ejemplo_mensual = (
+            "SELECT FORMAT_DATE('%Y-%m', CAST(Fecha_Venta AS DATE)) AS Mes, "
+            "SUM(Unidades_Vendidas * Precio_Unitario) AS Facturacion "
+            "FROM ventas GROUP BY Mes ORDER BY Mes;"
         )
-
-    match_prohibido = FORBIDDEN_SQL_PATTERN.search(sin_literales)
-    if match_prohibido:
-        palabra = re.sub(r"\s+", " ", match_prohibido.group(1)).upper()
-        raise SQLSecurityError(f"Operación SQL no permitida detectada: {palabra}.")
-
-    return limpia
-
-
-def limitar_resultados(resultados: list, max_filas: int = 100) -> tuple[list, bool]:
-    """Acota el volumen de filas en memoria para proteger la UI."""
-    if len(resultados) > max_filas:
-        return resultados[:max_filas], True
-    return resultados, False
-
-
-def formatear_respuesta_texto(resultados: list) -> str:
-    """Genera el texto de respaldo en Markdown a partir de las filas retornadas."""
-    if not resultados or resultados[0][0] is None:
-        return "No se encontraron resultados para esa consulta."
-
-    lineas: list[str] = []
-    for fila in resultados:
-        if len(fila) == 1:
-            lineas.append(f"- {fila[0]}")
-        elif len(fila) == 2:
-            lineas.append(f"- {fila[0]}: {fila[1]}")
-        else:
-            lineas.append("- " + " | ".join(str(col) for col in fila))
-    return "\n".join(lineas)
-
-
-def formatear_valor_kpi(valor: object, es_moneda: bool = False) -> str:
-    """Formatea valores numéricos con separador de miles estilo argentino."""
-    if isinstance(valor, bool):
-        return str(valor)
-    if isinstance(valor, float):
-        if es_moneda:
-            return f"${valor:,.0f}".replace(",", ".")
-        return f"{valor:,}".replace(",", ".")
-    if isinstance(valor, int):
-        return f"{valor:,}".replace(",", ".")
-    return str(valor)
-
-
-def init_history_db(db_path: str = "chat_history.db") -> sqlite3.Connection:
-    """Inicializa la base SQLite de historial conversacional."""
-    conn = sqlite3.connect(db_path, check_same_thread=False, timeout=30.0)
-    conn.execute("PRAGMA journal_mode=WAL")
-    conn.execute(
-        """
-        CREATE TABLE IF NOT EXISTS chat_history (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            role TEXT,
-            content TEXT,
-            timestamp DATETIME DEFAULT CURRENT_TIMESTAMP
-        )
-        """
-    )
-    conn.commit()
-    return conn
-
-
-def guardar_mensaje_db(conn: sqlite3.Connection, role: str, content_obj: object) -> None:
-    """Serializa el mensaje (texto o diccionario JSON) y lo persiste en SQLite."""
-    if isinstance(content_obj, dict):
-        content_str = json.dumps(content_obj, default=str)
     else:
-        content_str = str(content_obj)
+        reglas_dialecto = """MOTOR SQL ACTIVO: SQLite.
+    - NUNCA uses funciones de BigQuery como FORMAT_DATE, DATE_TRUNC ni SAFE_DIVIDE.
+    - Para agrupar por mes usa: strftime('%Y-%m', Fecha_Venta)
+    - Para agrupar por semana usa: strftime('%Y-W%W', Fecha_Venta)
+    - Para cualquier división o porcentaje divide usando NULLIF(denominador, 0)
+      para evitar errores de división por cero."""
+        ejemplo_mensual = (
+            "SELECT strftime('%Y-%m', Fecha_Venta) AS Mes, "
+            "SUM(Unidades_Vendidas * Precio_Unitario) AS Facturacion "
+            "FROM ventas GROUP BY Mes ORDER BY Mes;"
+        )
 
-    conn.execute(
-        "INSERT INTO chat_history (role, content) VALUES (?, ?)",
-        (role, content_str),
-    )
-    conn.commit()
+    return f"""Eres un Data Analyst experto en bases de datos. Hoy es el año 2026.
+    Tienes una única tabla 'ventas' con exactamente estas cuatro columnas:
+    - 'Producto' (TEXT)
+    - 'Unidades_Vendidas' (INTEGER)
+    - 'Fecha_Venta' (DATE)
+    - 'Precio_Unitario' (FLOAT)
 
+    {reglas_dialecto}
 
-def cargar_historial_db(conn: sqlite3.Connection) -> list[dict]:
-    """Recupera el historial y deserializa respuestas estructuradas del asistente."""
-    cursor = conn.execute("SELECT role, content FROM chat_history ORDER BY id ASC")
-    mensajes: list[dict] = []
-    for role, content_str in cursor.fetchall():
-        content_obj: object = content_str
-        if role == "assistant" and content_str.strip().startswith("{"):
-            try:
-                content_obj = json.loads(content_str)
-            except json.JSONDecodeError:
-                content_obj = content_str
-        mensajes.append({"role": role, "content": content_obj})
-    return mensajes
+    CATÁLOGO OFICIAL DE PRODUCTOS Y TAXONOMÍA:
+    - Valores válidos en Producto: 'Zapatos', 'Medias', 'Pantalones', 'Camisetas',
+      'Camperas', 'Sombreros', 'Guantes'.
+    - Calzado = 'Zapatos', 'Medias'
+    - Ropa = 'Pantalones', 'Camisetas', 'Camperas'
+    - Accesorios = 'Sombreros', 'Guantes'
+    - Usa LOWER(Producto) = LOWER('...') o LOWER(Producto) IN (...) para evitar fallos
+      por mayúsculas/minúsculas.
+    - Normaliza sinónimos obvios y singulares al nombre oficial (ej. 'remeras' -> 'Camisetas',
+      'zapato' -> 'Zapatos').
+    - Si consultan por un producto puntual que no está en el catálogo (ej. 'botas',
+      'cinturones'), ejecuta la consulta normalmente filtrando por LOWER(Producto) = LOWER('...')
+      para que la base de datos devuelva 0 resultados sin inventar datos.
 
-
-def limpiar_historial_db(conn: sqlite3.Connection) -> None:
-    """Elimina todos los registros del historial de chat."""
-    conn.execute("DELETE FROM chat_history")
-    conn.commit()
+    REGLAS DE AGREGACIÓN Y CONSISTENCIA:
+    - Cuando pidan totales, facturación o rankings por producto, agrega siempre con
+      SUM(Unidades_Vendidas) o SUM(Unidades_Vendidas * Precio_Unitario) y GROUP BY Producto.
+    - TODA consulta que busque datos numéricos o evalúe columnas DEBE incluir "FROM ventas".
+    - Orden obligatorio: SELECT -> FROM -> WHERE -> GROUP BY -> HAVING -> ORDER BY -> LIMIT -> OFFSET.
