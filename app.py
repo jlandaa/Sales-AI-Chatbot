@@ -22,6 +22,7 @@ from sql_engine import (
     limpiar_historial_db,
     parsear_respuesta_llm,
     tiene_resultados_validos,
+    usuario_pidio_grafico,
     validar_datos_para_grafico,
     validar_sql_seguro,
 )
@@ -133,10 +134,10 @@ def _resolver_nombres_columnas(resultados: list, columnas: list[str] | None) -> 
 
 def _mostrar_tabla_respaldo(resultados: list, cols_df: list[str], aviso: str | None = None) -> None:
     """Renderiza resultados en tabla interactiva como alternativa segura."""
-    df_tabla = pd.DataFrame(resultados, columns=cols_df)
-    st.dataframe(df_tabla, width="stretch", hide_index=True)
     if aviso:
         st.caption(aviso)
+    df_tabla = pd.DataFrame(resultados, columns=cols_df)
+    st.dataframe(df_tabla, width="stretch", hide_index=True)
 
 
 # 4. Renderizador visual reutilizable (chat en vivo e historial)
@@ -148,6 +149,7 @@ def mostrar_resultado_visual(
     latencia: float,
     entorno_actual: str,
     columnas: list[str] | None = None,
+    aviso_visual: str | None = None,
 ) -> None:
     """Renderiza el SQL, el gráfico o KPI correspondiente y la telemetría."""
     st.code(query_generada, language="sql")
@@ -236,7 +238,7 @@ def mostrar_resultado_visual(
                 )
 
         elif tipo_grafico == "tabla" and (num_cols > 1 or len(resultados) > 1):
-            _mostrar_tabla_respaldo(resultados, cols_df)
+            _mostrar_tabla_respaldo(resultados, cols_df, aviso=aviso_visual)
         else:
             st.markdown(respuesta_texto)
 
@@ -281,6 +283,7 @@ if datos_cargados:
                     d["latencia"],
                     d["entorno"],
                     columnas=d.get("columnas"),
+                    aviso_visual=d.get("aviso_visual"),
                 )
             else:
                 st.markdown(message["content"])
@@ -343,6 +346,13 @@ if datos_cargados:
                     respuesta_texto = formatear_respuesta_texto(resultados)
                     latencia = round(time.time() - start_time, 2)
 
+                    aviso_visual = (
+                        "ℹ️ Se muestra en tabla para mantener la lectura clara al combinar "
+                        "múltiples dimensiones."
+                        if tipo_grafico == "tabla" and usuario_pidio_grafico(prompt)
+                        else None
+                    )
+
                     mostrar_resultado_visual(
                         query_generada,
                         respuesta_texto,
@@ -351,6 +361,7 @@ if datos_cargados:
                         latencia,
                         entorno,
                         columnas=columnas,
+                        aviso_visual=aviso_visual,
                     )
 
                     datos_assistant = {
@@ -359,6 +370,7 @@ if datos_cargados:
                         "grafico": tipo_grafico,
                         "resultados": resultados,
                         "columnas": columnas,
+                        "aviso_visual": aviso_visual,
                         "latencia": latencia,
                         "entorno": entorno,
                     }
