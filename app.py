@@ -10,6 +10,9 @@ from google.oauth2 import service_account
 
 from sql_engine import (
     cargar_historial_db,
+    construir_contexto_conversacional,
+    construir_prompt_sql,
+    es_metrica_monetaria,
     extraer_texto_respuesta_llm,
     formatear_respuesta_texto,
     formatear_valor_kpi,
@@ -18,6 +21,8 @@ from sql_engine import (
     limitar_resultados,
     limpiar_historial_db,
     parsear_respuesta_llm,
+    tiene_resultados_validos,
+    validar_datos_para_grafico,
     validar_sql_seguro,
 )
 
@@ -80,82 +85,6 @@ if "messages" not in st.session_state:
 def init_entorno_hibrido():
     from langchain_core.prompts import PromptTemplate
 
-    template = """Eres un Data Analyst experto en bases de datos. Hoy es el año 2026.
-    Tienes una tabla 'ventas' con cuatro columnas: 'Producto' (TEXT), 'Unidades_Vendidas' (INTEGER),
-    'Fecha_Venta' (DATE) y 'Precio_Unitario' (FLOAT).
-
-    REGLA DE NEGOCIO (Taxonomía):
-    - Calzado = 'Zapatos', 'Medias'
-    - Ropa = 'Pantalones', 'Camisetas', 'Camperas'
-    - Accesorios = 'Sombreros', 'Guantes'
-    (Usa estas categorías en un WHERE Producto IN (...) SOLO si preguntan por
-    "ropa", "calzado" o "accesorios").
-
-    REGLAS DE SEGURIDAD (INTEGRIDAD DE DATOS Y ERRORES):
-    1. FUERA DE DOMINIO O LÓGICA ABSURDA: Si el usuario hace una pregunta que NO tiene NADA
-       que ver con ventas, pide cruzar o sumar atributos incompatibles (ej. multiplicar texto
-       por fecha), o menciona atributos inexistentes, devuelve EXACTAMENTE esta consulta:
-       SELECT 'Lo siento, como Analista de BI solo puedo realizar cruces lógicos sobre el reporte de ventas.' AS Mensaje;
-    2. CORTAFUEGOS SEMÁNTICO: Si mencionan una categoría, atributo o temporada (ej. 'invierno')
-       que NO existe en la tabla, devuelve EXACTAMENTE esta consulta:
-       SELECT 'Lo siento, solo puedo responder sobre las categorías oficiales (Ropa, Calzado, Accesorios).' AS Mensaje;
-
-    REGLA DE SINTAXIS OBLIGATORIA:
-    - TODA consulta que busque datos numéricos o evalúe columnas DEBE incluir obligatoriamente
-      la cláusula "FROM ventas". Nunca omitas el origen de los datos.
-
-    REGLAS ESTRICTAS DE SINTAXIS SQL:
-    1. El orden OBLIGATORIO es: SELECT -> FROM -> WHERE -> ORDER BY -> LIMIT -> OFFSET.
-    2. NUNCA pongas un WHERE después de un ORDER BY, LIMIT u OFFSET.
-
-    EJEMPLOS DE CÓDIGO (Aprende de estos patrones):
-    Usuario: ¿Cuál es el producto más vendido?
-    SQL: SELECT Producto, Unidades_Vendidas FROM ventas ORDER BY Unidades_Vendidas DESC LIMIT 1;
-
-    Usuario: ¿Cuál es el producto más vendido después de las Medias?
-    SQL: SELECT Producto FROM ventas WHERE Unidades_Vendidas < (SELECT Unidades_Vendidas FROM ventas WHERE Producto = 'Medias') ORDER BY Unidades_Vendidas DESC LIMIT 1;
-
-    Usuario: ¿Cuál es el segundo producto más vendido?
-    SQL: SELECT Producto FROM ventas WHERE Unidades_Vendidas < (SELECT MAX(Unidades_Vendidas) FROM ventas) ORDER BY Unidades_Vendidas DESC LIMIT 1;
-
-    Usuario: ¿Cuántos guantes se vendieron?
-    SQL: SELECT Unidades_Vendidas FROM ventas WHERE Producto = 'Guantes';
-
-    Usuario: ¿Qué es lo que menos salió?
-    SQL: SELECT Producto, Unidades_Vendidas FROM ventas ORDER BY Unidades_Vendidas ASC LIMIT 1;
-
-    Usuario: ¿Qué productos vendieron más de 60 unidades?
-    SQL: SELECT Producto FROM ventas WHERE Unidades_Vendidas > 60;
-
-    Usuario: ¿Cómo está el clima?
-    SQL: SELECT 'Lo siento, como Analista de BI solo puedo responder preguntas sobre el reporte de ventas.' AS Mensaje;
-
-    Usuario: Dame el total de ventas de indumentaria de invierno.
-    SQL: SELECT 'Lo siento, solo puedo responder sobre las categorías oficiales (Ropa, Calzado, Accesorios).' AS Mensaje;
-
-    Usuario: ¿Cuál es el total de ventas de remeras y guantes?
-    SQL: SELECT SUM(Unidades_Vendidas) FROM ventas WHERE Producto IN ('Camisetas', 'Guantes');
-
-    PREGUNTA DEL USUARIO: {pregunta}
-
-    IMPORTANTE: Compórtate como una API. Devuelve ÚNICAMENTE un objeto JSON válido con la
-    siguiente estructura exacta, sin texto adicional ni bloques markdown:
-    {{
-        "sql": "AQUÍ_VA_TU_QUERY",
-        "grafico": "AQUÍ_EL_TIPO"
-    }}
-
-    Reglas para elegir el campo "grafico":
-    - Usa "metrica" o "tabla" si la consulta devuelve un solo número o busca una fecha puntual.
-    - Usa "barras" si la consulta devuelve una categoría y un valor numérico.
-    - Usa "lineas" EXCLUSIVAMENTE si pide evolución temporal o tendencias a lo largo de fechas.
-    - Usa "dispersion" si piden comparar precios vs unidades.
-    - Usa "tabla" si es un mensaje de texto de seguridad o no aplica ninguna de las anteriores.
-    - Usa "torta" o "anillo" EXCLUSIVAMENTE si devuelve DOS columnas simples (Categoría y Valor).
-      Nunca uses funciones de ventana (OVER) complejas para estos gráficos.
-    """
-    prompt_template = PromptTemplate.from_template(template)
-
     try:
         from langchain_groq import ChatGroq
 
@@ -174,6 +103,8 @@ def init_entorno_hibrido():
         db_conn = sqlite3.connect(":memory:", check_same_thread=False)
         entorno_actual = "LOCAL"
 
+    template = construir_prompt_sql(entorno_actual)
+    prompt_template = PromptTemplate.from_template(template)
     chain = prompt_template | llm
     return chain, db_conn, entorno_actual
 
@@ -192,6 +123,22 @@ def cargar_preview_bigquery(_bq_client: bigquery.Client) -> pd.DataFrame:
 sql_chain, db_conn, entorno = init_entorno_hibrido()
 
 
+def _resolver_nombres_columnas(resultados: list, columnas: list[str] | None) -> list[str]:
+    """Devuelve nombres de columnas válidos o encabezados genéricos si faltan."""
+    num_cols = len(resultados[0])
+    if columnas and len(columnas) == num_cols:
+        return [str(c) for c in columnas]
+    return [f"Columna {i + 1}" for i in range(num_cols)]
+
+
+def _mostrar_tabla_respaldo(resultados: list, cols_df: list[str], aviso: str | None = None) -> None:
+    """Renderiza resultados en tabla interactiva como alternativa segura."""
+    df_tabla = pd.DataFrame(resultados, columns=cols_df)
+    st.dataframe(df_tabla, width="stretch", hide_index=True)
+    if aviso:
+        st.caption(aviso)
+
+
 # 4. Renderizador visual reutilizable (chat en vivo e historial)
 def mostrar_resultado_visual(
     query_generada: str,
@@ -200,56 +147,96 @@ def mostrar_resultado_visual(
     resultados: list,
     latencia: float,
     entorno_actual: str,
+    columnas: list[str] | None = None,
 ) -> None:
     """Renderiza el SQL, el gráfico o KPI correspondiente y la telemetría."""
     st.code(query_generada, language="sql")
 
     if "Lo siento" in respuesta_texto:
         st.warning(resultados[0][0] if resultados else respuesta_texto)
-    elif respuesta_texto == "No se encontraron resultados para esa consulta." or not resultados:
-        st.warning(respuesta_texto)
+    elif (
+        respuesta_texto == "No se encontraron resultados para esa consulta."
+        or not tiene_resultados_validos(resultados)
+    ):
+        st.warning("No se encontraron resultados para esa consulta.")
     else:
         st.markdown("**Resultado Analítico:**")
-        tiene_varias_cols = len(resultados[0]) > 1
+        cols_df = _resolver_nombres_columnas(resultados, columnas)
+        num_cols = len(cols_df)
 
-        if tipo_grafico == "metrica":
-            valor_mostrar = formatear_valor_kpi(resultados[0][0])
-            st.metric(label="Valor Calculado", value=valor_mostrar)
-
-        elif tipo_grafico == "barras" and tiene_varias_cols:
-            if len(resultados) == 1:
+        if tipo_grafico == "metrica" and len(resultados) == 1 and num_cols <= 2:
+            if num_cols == 1:
+                col_nombre = cols_df[0]
+                es_moneda = es_metrica_monetaria(query_generada, col_nombre)
+                etiqueta = (
+                    "Valor Calculado"
+                    if col_nombre.startswith(("f0_", "Columna "))
+                    else col_nombre.replace("_", " ")
+                )
+                st.metric(
+                    label=etiqueta,
+                    value=formatear_valor_kpi(resultados[0][0], es_moneda=es_moneda),
+                )
+            else:
                 categoria = str(resultados[0][0])
-                valor_mostrar = formatear_valor_kpi(resultados[0][1], es_moneda=True)
-                st.metric(label=f"Top 1: {categoria}", value=valor_mostrar)
-            else:
-                df_grafico = pd.DataFrame(resultados).set_index(0)
-                st.bar_chart(df_grafico)
+                es_moneda = es_metrica_monetaria(query_generada, cols_df[1])
+                st.metric(
+                    label=categoria,
+                    value=formatear_valor_kpi(resultados[0][1], es_moneda=es_moneda),
+                )
 
-        elif tipo_grafico == "lineas" and tiene_varias_cols:
-            if len(resultados) == 1:
-                st.metric(label=str(resultados[0][0]), value=formatear_valor_kpi(resultados[0][1]))
+        elif tipo_grafico in ("barras", "lineas", "dispersion", "torta", "anillo"):
+            if len(resultados) == 1 and num_cols == 2:
+                categoria = str(resultados[0][0])
+                es_moneda = es_metrica_monetaria(query_generada, cols_df[1])
+                st.metric(
+                    label=categoria,
+                    value=formatear_valor_kpi(resultados[0][1], es_moneda=es_moneda),
+                )
+            elif len(resultados) == 1 and num_cols == 1:
+                es_moneda = es_metrica_monetaria(query_generada, cols_df[0])
+                st.metric(
+                    label="Valor Calculado",
+                    value=formatear_valor_kpi(resultados[0][0], es_moneda=es_moneda),
+                )
+            elif validar_datos_para_grafico(resultados, tipo_grafico):
+                try:
+                    df_grafico = pd.DataFrame(resultados, columns=cols_df)
+                    if tipo_grafico == "barras":
+                        st.bar_chart(df_grafico.set_index(cols_df[0]))
+                    elif tipo_grafico == "lineas":
+                        st.line_chart(df_grafico.set_index(cols_df[0]))
+                    elif tipo_grafico == "dispersion":
+                        st.scatter_chart(df_grafico.set_index(cols_df[0]))
+                    else:
+                        hole = 0.5 if tipo_grafico == "anillo" else 0.0
+                        titulo = "Distribución (Anillo)" if hole > 0 else "Distribución de Ventas"
+                        fig = px.pie(
+                            df_grafico,
+                            values=cols_df[1],
+                            names=cols_df[0],
+                            hole=hole,
+                            title=titulo,
+                        )
+                        st.plotly_chart(fig, width="stretch")
+                except Exception:
+                    _mostrar_tabla_respaldo(
+                        resultados,
+                        cols_df,
+                        aviso="ℹ️ Se muestra en tabla para garantizar una lectura clara.",
+                    )
             else:
-                df_grafico = pd.DataFrame(resultados).set_index(0)
-                st.line_chart(df_grafico)
+                _mostrar_tabla_respaldo(
+                    resultados,
+                    cols_df,
+                    aviso=(
+                        "ℹ️ Se muestra en tabla porque las columnas devueltas no son "
+                        "compatibles con un gráfico directo."
+                    ),
+                )
 
-        elif tipo_grafico == "dispersion" and tiene_varias_cols:
-            if len(resultados) == 1:
-                st.metric(label=str(resultados[0][0]), value=formatear_valor_kpi(resultados[0][1]))
-            else:
-                df_grafico = pd.DataFrame(resultados).set_index(0)
-                st.scatter_chart(df_grafico)
-
-        elif tipo_grafico in ("torta", "anillo") and tiene_varias_cols:
-            if len(resultados) == 1:
-                st.metric(label=str(resultados[0][0]), value=formatear_valor_kpi(resultados[0][1]))
-            else:
-                filas_dos_cols = [fila[:2] for fila in resultados]
-                df_grafico = pd.DataFrame(filas_dos_cols, columns=["Categoría", "Valor"])
-                hole = 0.5 if tipo_grafico == "anillo" else 0.0
-                titulo = "Distribución (Anillo)" if hole > 0 else "Distribución de Ventas"
-                fig = px.pie(df_grafico, values="Valor", names="Categoría", hole=hole, title=titulo)
-                st.plotly_chart(fig, width="stretch")
-
+        elif tipo_grafico == "tabla" and (num_cols > 1 or len(resultados) > 1):
+            _mostrar_tabla_respaldo(resultados, cols_df)
         else:
             st.markdown(respuesta_texto)
 
@@ -293,11 +280,16 @@ if datos_cargados:
                     d["resultados"],
                     d["latencia"],
                     d["entorno"],
+                    columnas=d.get("columnas"),
                 )
             else:
                 st.markdown(message["content"])
 
     if prompt := st.chat_input("Ej: ¿Cuál es el segundo producto más vendido?"):
+        historial_contexto = construir_contexto_conversacional(
+            st.session_state.messages,
+            max_turnos=3,
+        )
         save_message("user", prompt)
         with st.chat_message("user"):
             st.markdown(prompt)
@@ -306,7 +298,9 @@ if datos_cargados:
             with st.spinner("Analizando en la base de datos..."):
                 try:
                     start_time = time.time()
-                    respuesta_raw = sql_chain.invoke({"pregunta": prompt})
+                    respuesta_raw = sql_chain.invoke(
+                        {"pregunta": prompt, "historial": historial_contexto}
+                    )
                     respuesta_llm = extraer_texto_respuesta_llm(respuesta_raw)
                     if not respuesta_llm:
                         metadata = getattr(respuesta_raw, "response_metadata", {})
@@ -324,10 +318,19 @@ if datos_cargados:
                             maximum_bytes_billed=MAX_BYTES_BILLED,
                         )
                         query_job = db_conn.query(query_generada, job_config=job_config)
-                        resultados = [list(row.values()) for row in query_job]
+                        result_iter = query_job.result()
+                        columnas = (
+                            [field.name for field in result_iter.schema]
+                            if result_iter.schema
+                            else []
+                        )
+                        resultados = [list(row.values()) for row in result_iter]
                     else:
                         cursor = db_conn.cursor()
                         cursor.execute(query_generada)
+                        columnas = (
+                            [desc[0] for desc in cursor.description] if cursor.description else []
+                        )
                         resultados = [list(row) for row in cursor.fetchall()]
 
                     resultados, fue_truncado = limitar_resultados(resultados, max_filas=100)
@@ -347,6 +350,7 @@ if datos_cargados:
                         resultados,
                         latencia,
                         entorno,
+                        columnas=columnas,
                     )
 
                     datos_assistant = {
@@ -354,6 +358,7 @@ if datos_cargados:
                         "texto": respuesta_texto,
                         "grafico": tipo_grafico,
                         "resultados": resultados,
+                        "columnas": columnas,
                         "latencia": latencia,
                         "entorno": entorno,
                     }
