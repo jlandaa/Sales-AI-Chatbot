@@ -111,7 +111,7 @@ ollama run llama3.2
 1. Clonar el repositorio e ingresar a la carpeta del proyecto:
 
 ```bash
-git clone [https://github.com/jlandaa/Sales-AI-Chatbot](https://github.com/jlandaa/Sales-AI-Chatbot)
+git clone https://github.com/jlandaa/Sales-AI-Chatbot
 cd Sales-AI-Chatbot
 ```
 
@@ -169,7 +169,7 @@ Evalúa la capacidad de generar agregaciones, ordenamientos relativos, subconsul
 * **Q:** "¿Qué productos vendieron menos de 40 unidades?"
   * **Comportamiento validado:** Evita el "sesgo de truncamiento" (Overfitting de `LIMIT 1`) cuando se piden conjuntos múltiples. Retorna la lista completa: Sombreros y Camperas.
 * **Q:** "Si los pantalones cuestan 15 mil pesos, ¿cuánta plata hicimos?"
-  * **Comportamiento validado:** Realiza matemáticas dinámicas multiplicando las unidades por la constante proporcionada en el prompt (`SUM(Unidades_Vendidas * 15000)`), sin intentar inventar una columna `precio` que no existe.
+  * **Comportamiento validado:** Ejecuta una simulación dinámica (*what-if*) multiplicando las unidades por la constante indicada en el prompt (`SUM(Unidades_Vendidas * 15000)`), priorizando el precio hipotético del usuario por sobre la columna `Precio_Unitario` almacenada en la base.
 
 ### 2. Reglas de Negocio (Taxonomía) y Variación Lingüística
 Verifica que el modelo aplique diccionarios corporativos, entienda el lenguaje coloquial y mapee agrupaciones.
@@ -262,5 +262,5 @@ El sistema toma decisiones de diseño (UX) al vuelo basándose en los resultados
 
 ---
 
-👨‍💻 **Juan Manuel Landa** — *Computer Engineer | Data Analyst & BI Consultant*  
+👨‍💻 **Juan Manuel Landa** — *Computer Engineer | Data & Analytics Engineer (BI & AI)*
 🔗 [LinkedIn](https://ar.linkedin.com/in/juan-manuel-landa/en) • 🌐 [Portfolio](https://juan-manuel-landa.netlify.app/) • ✉️ [Contacto](mailto:jmlanda93@gmail.com)
