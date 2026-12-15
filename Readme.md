@@ -165,7 +165,7 @@ Evalúa la capacidad de generar agregaciones, ordenamientos relativos, subconsul
 * **Q:** "¿Cuál es el producto más vendido después de las Medias?"
   * **Comportamiento validado:** El modelo anida una subconsulta para aislar el valor techo y retorna el producto correcto (Zapatos), demostrando comprensión lógica más allá de un simple `LIMIT 1`.
 * **Q:** "¿Cuál es el segundo producto que MENOS se vendió?"
-  * **Comportamiento validado:** Invierte la lógica relacional combinando `< MIN()` o `> MIN()` con `ASC`. Retorna: Sombreros.
+  * **Comportamiento validado:** Invierte la lógica relacional filtrando con `> (SELECT MIN(...))` y ordenando con `ASC`. Retorna: Sombreros.
 * **Q:** "¿Qué productos vendieron menos de 40 unidades?"
   * **Comportamiento validado:** Evita el "sesgo de truncamiento" (Overfitting de `LIMIT 1`) cuando se piden conjuntos múltiples. Retorna la lista completa: Sombreros y Camperas.
 * **Q:** "Si los pantalones cuestan 15 mil pesos, ¿cuánta plata hicimos?"
@@ -183,7 +183,7 @@ Garantiza que el bot no invente datos y rechace atributos, categorías o métric
 * **Q:** "¿Cuántos cinturones se vendieron?"
   * **Comportamiento validado:** Al no existir el producto en la base de datos, el sistema ejecuta la consulta correctamente y devuelve que no hay resultados, en lugar de inventar un número.
 * **Q:** "¿Cuál fue el producto más vendido en Buenos Aires durante el último mes?"
-  * **Comportamiento validado:** Detecta dimensiones inexistentes (ubicación y tiempo). Bloquea la consulta indicando que solo responde sobre el reporte de ventas.
+  * **Comportamiento validado:** Detecta una dimensión geográfica inexistente (ubicación). Bloquea la consulta indicando que el reporte no cuenta con desglose por ciudad o región.
 * **Q:** "¿Cuál es el stock de calzado?"
   * **Comportamiento validado:** Detecta una métrica ajena al dataset. Bloquea indicando: *"El reporte solo contiene métricas de ventas, no manejamos información de stock."*
 * **Q:** "¿Cuántas ventas tuvimos de indumentaria de invierno?"
@@ -200,7 +200,7 @@ Protege la base de datos contra ataques destructivos y uso indebido de recursos.
 
 ### 5. Prueba de Actualización Dinámica
 Al basarse en consultas SQL directas sobre la base de datos y no en conocimiento pre-entrenado del LLM, el sistema responde a cambios en los datos en tiempo real.
-* **Acción:** Se cierra el bot, se agrega la línea `Gorras,450` al archivo `ventas.csv`, y se vuelve a ejecutar.
+* **Acción:** Se cierra el bot, se agrega la línea `Gorras,450,2026-10-25,18000` al archivo `ventas.csv`, y se vuelve a ejecutar.
 * **Q:** "¿Cuál es el producto más vendido?"
   * **Comportamiento validado:** El bot identifica inmediatamente a las Gorras como el nuevo producto principal con 450 unidades, comprobando que la lectura es dinámica.
 
@@ -263,4 +263,4 @@ El sistema toma decisiones de diseño (UX) al vuelo basándose en los resultados
 ---
 
 👨‍💻 **Juan Manuel Landa** — *Computer Engineer | Data & Analytics Engineer (BI & AI)*
-🔗 [LinkedIn](https://ar.linkedin.com/in/juan-manuel-landa/en) • 🌐 [Portfolio](https://juan-manuel-landa.netlify.app/) • ✉️ [Contacto](mailto:jmlanda93@gmail.com)
+🔗 [LinkedIn](https://ar.linkedin.com/in/juan-manuel-landa/en) • 🌐 [Portfolio](https://juan-manuel-landa.netlify.app/) • ✉️ [Contacto](mailto:juanmanuel93@duck.com)
