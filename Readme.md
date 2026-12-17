@@ -118,7 +118,7 @@ Despliega la aplicación y el motor LLM en contenedores aislados, ideal para ent
 3. Levantar la infraestructura en segundo plano:
 
 ```bash
-docker-compose up -d
+docker compose up -d
 ```
 
 4. Solo la primera vez, descargar el modelo Llama 3.2 dentro del contenedor de Ollama:
@@ -218,7 +218,7 @@ Garantiza que el bot no invente datos y rechace atributos, categorías o métric
 - **Q:** "¿Cuántos cinturones se vendieron?"
   - **Comportamiento validado:** Al no existir el producto en la base de datos, ejecuta la consulta contra el motor y devuelve 0 resultados sin inventar cifras.
 - **Q:** "¿Cuál fue el producto más vendido en Buenos Aires durante el último mes?"
-  - **Comportamiento validado:** Detecta una dimensión geográfica inexistente (ubicación) y bloquea la consulta indicando que el reporte no cuenta con desglose por ciudad o región.
+  - **Comportamiento validado:** Detecta una dimensión geográfica inexistente (ubicación) y bloquea la consulta devolviendo el mensaje corporativo de alcance del reporte.
 - **Q:** "¿Cuál es el stock de calzado?"
   - **Comportamiento validado:** Detecta una métrica ajena al esquema (`stock`) y bloquea la consulta devolviendo el mensaje corporativo de alcance del reporte.
 - **Q:** "¿Cuántas ventas tuvimos de indumentaria de invierno?"
