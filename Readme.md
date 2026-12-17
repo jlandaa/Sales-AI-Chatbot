@@ -87,7 +87,7 @@ flowchart LR
  ┣ 📂 tests
  ┃ ┗ 📜 test_chatbot.py      # Suite de pruebas unitarias (27 casos: seguridad, parsing y UX)
  ┣ 📜 app.py                 # Interfaz Streamlit, arquitectura híbrida, FinOps y Text-to-Chart
- ┣ 📜 chatbot.py             # Interfaz CLI offline liviana (comparte validación SQL)
+ ┣ 📜 chatbot.py             # Interfaz CLI offline (comparte prompt, memoria y guardrails)
  ┣ 📜 sql_engine.py          # Motor desacoplado: prompts, validación SQL, formato KPI y WAL
  ┣ 📜 ventas.csv             # Dataset local de ventas (producto, volumen, fecha y precio)
  ┣ 📜 Dockerfile             # Imagen contenerizada (python:3.12-slim)
@@ -124,7 +124,7 @@ docker-compose up -d
 4. Solo la primera vez, descargar el modelo Llama 3.2 dentro del contenedor de Ollama:
 
 ```bash
-docker exec -it bi_ollama_engine ollama run llama3.2
+docker exec -it bi_ollama_engine ollama pull llama3.2
 ```
 
 5. Abrir el navegador e ingresar a `http://localhost:8501` (subir `ventas.csv` en la interfaz para iniciar el chat local).
@@ -138,7 +138,7 @@ docker exec -it bi_ollama_engine ollama run llama3.2
 3. Descargar el modelo Llama 3.2 desde la terminal:
 
 ```bash
-ollama run llama3.2
+ollama pull llama3.2
 ```
 
 #### Paso 2: Preparar el Entorno
