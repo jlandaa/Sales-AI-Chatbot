@@ -18,31 +18,31 @@ En entornos corporativos, los equipos de negocio necesitan respuestas rápidas s
 
 ```mermaid
 flowchart LR
-    IN["Streamlit UI<br/>Memoria SQLite WAL (3 turnos)<br/>Prompt Dialect-Aware + LangChain"]
+    IN["Streamlit UI<br/>Historial WAL<br/>LangChain"]
 
     subgraph LLM["Inferencia Híbrida"]
-        GROQ["Groq API<br/>openai/gpt-oss-20b"]
-        OLLAMA["Ollama On-Premise<br/>Llama 3.2"]
+        GROQ["Groq API<br/>gpt-oss-20b"]
+        OLLAMA["Ollama Local<br/>Llama 3.2"]
     end
 
-    GUARD["sql_engine.py<br/>Parser JSON + Guardrail<br/>Solo SELECT/WITH · 17 DDL/DML"]
+    GUARD["sql_engine.py<br/>Parser JSON<br/>Read-Only SQL"]
 
     subgraph DB["Motor de Datos"]
-        BQ["Google BigQuery<br/>Tope FinOps 100 MB"]
+        BQ["BigQuery<br/>Tope 100 MB"]
         SQLITE["SQLite<br/>En memoria"]
     end
 
     ERR["SQLSecurityError<br/>Alerta en UI"]
 
-    VIZ["Text-to-Chart (máx. 100 filas)<br/>KPI · Barras · Líneas<br/>Dispersión · Plotly · Tabla"]
+    VIZ["Text-to-Chart<br/>KPI y Gráficos<br/>Máx. 100 filas"]
 
     IN -->|Cloud| GROQ
-    IN -->|Local y Docker| OLLAMA
+    IN -->|Local| OLLAMA
     GROQ --> GUARD
     OLLAMA --> GUARD
     GUARD -->|Cloud| BQ
     GUARD -->|Local| SQLITE
-    GUARD -->|Rechazada| ERR
+    GUARD -->|Bloqueo| ERR
     BQ --> VIZ
     SQLITE --> VIZ
 ```
