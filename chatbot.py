@@ -68,9 +68,7 @@ def main() -> None:
 
                 cursor = conn.cursor()
                 cursor.execute(query_generada)
-                columnas = (
-                    [desc[0] for desc in cursor.description] if cursor.description else []
-                )
+                columnas = [desc[0] for desc in cursor.description] if cursor.description else []
                 resultados = [list(row) for row in cursor.fetchall()]
                 resultados, fue_truncado = limitar_resultados(resultados, max_filas=100)
 
