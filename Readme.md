@@ -139,7 +139,7 @@ ollama run llama3.2
 1. Clonar el repositorio e ingresar a la carpeta del proyecto:
 
 ```bash
-git clone [https://github.com/jlandaa/Sales-AI-Chatbot.git](https://github.com/jlandaa/Sales-AI-Chatbot.git)
+git clone https://github.com/jlandaa/Sales-AI-Chatbot.git
 cd Sales-AI-Chatbot
 ```
 
@@ -292,4 +292,4 @@ El sistema toma decisiones de visualización al vuelo basándose en la forma y l
 
 👨‍💻 **Juan Manuel Landa** — *Computer Engineer | Data & Analytics Engineer (BI & AI)*
 
-🔗 [LinkedIn](https://ar.linkedin.com/in/juan-manuel-landa/en) • 🌐 [Portfolio](https://juan-manuel-landa.netlify.app/) • ✉️ [Contacto](mailto:juanmanuel93@duck.com)
+🔗 [LinkedIn](https://www.linkedin.com/in/juan-manuel-landa/) • 🌐 [Portfolio](https://juan-manuel-landa.netlify.app/) • ✉️ [Contacto](mailto:juanmanuel93@duck.com)
