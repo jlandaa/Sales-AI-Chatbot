@@ -17,27 +17,34 @@ En entornos corporativos, los equipos de negocio necesitan respuestas rápidas s
 ## 🏗️ Arquitectura del Sistema
 
 ```mermaid
-flowchart TD
-    U["Usuario (Streamlit UI)"] --> CTX["Memoria Conversacional<br/>SQLite WAL · últimos 3 turnos"]
-    CTX --> P["Prompt Dialect-Aware<br/>BigQuery Standard SQL / SQLite"]
-    P --> LC["Orquestación LangChain"]
+flowchart LR
+    IN["Streamlit UI<br/>Memoria SQLite WAL (3 turnos)<br/>Prompt Dialect-Aware + LangChain"]
 
-    LC -->|Modo Cloud| GROQ["Groq API<br/>openai/gpt-oss-20b"]
-    LC -->|Modo Local y Docker| OLLAMA["Ollama On-Premise<br/>Llama 3.2"]
+    subgraph LLM["Inferencia Híbrida"]
+        GROQ["Groq API<br/>openai/gpt-oss-20b"]
+        OLLAMA["Ollama On-Premise<br/>Llama 3.2"]
+    end
 
-    GROQ --> PARSE["Parser JSON Estricto<br/>sql + grafico"]
-    OLLAMA --> PARSE
+    GUARD["sql_engine.py<br/>Parser JSON + Guardrail<br/>Solo SELECT/WITH · 17 DDL/DML"]
 
-    PARSE --> GUARD["Guardrail Read-Only · sql_engine.py<br/>Solo SELECT/WITH · bloqueo comentarios, multi-sentencia y 17 DDL/DML"]
-    GUARD -->|Rechazada| ERR["SQLSecurityError<br/>Alerta controlada en UI"]
-    GUARD -->|Aprobada| EXEC{"Motor de Datos"}
+    subgraph DB["Motor de Datos"]
+        BQ["Google BigQuery<br/>Tope FinOps 100 MB"]
+        SQLITE["SQLite<br/>En memoria"]
+    end
 
-    EXEC -->|Cloud - Tope FinOps 100 MB| BQ["Google BigQuery"]
-    EXEC -->|Local y Docker| SQLITE["SQLite en memoria"]
+    ERR["SQLSecurityError<br/>Alerta en UI"]
 
-    BQ --> CAP["Límite UI: máx. 100 filas"]
-    SQLITE --> CAP
-    CAP --> VIZ["Enrutador Text-to-Chart<br/>KPI · Barras · Líneas · Dispersión · Torta/Anillo · Tabla"]
+    VIZ["Text-to-Chart (máx. 100 filas)<br/>KPI · Barras · Líneas<br/>Dispersión · Plotly · Tabla"]
+
+    IN -->|Cloud| GROQ
+    IN -->|Local y Docker| OLLAMA
+    GROQ --> GUARD
+    OLLAMA --> GUARD
+    GUARD -->|Cloud| BQ
+    GUARD -->|Local| SQLITE
+    GUARD -->|Rechazada| ERR
+    BQ --> VIZ
+    SQLITE --> VIZ
 ```
 
 ## ⚙️ ¿Cómo funciona?
