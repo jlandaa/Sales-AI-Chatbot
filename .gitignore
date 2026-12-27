@@ -1,0 +1,38 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+
+# Entornos virtuales
+venv/
+.venv/
+env/
+
+# Cachés de linting y testing
+.ruff_cache/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Historial conversacional local (SQLite WAL)
+chat_history.db
+chat_history.db-wal
+chat_history.db-shm
+*.db-journal
+
+# Secretos y credenciales locales (conserva .streamlit/config.toml)
+.streamlit/secrets.toml
+.env
+.env.*
+*credentials*.json
+service_account*.json
+
+# Logs, sistema operativo e IDE
+*.log
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
