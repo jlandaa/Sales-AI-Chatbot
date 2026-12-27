@@ -97,6 +97,7 @@ flowchart LR
  ┣ 📜 pyproject.toml         # Configuración de Ruff (py312) y Pytest
  ┣ 📜 requirements.txt       # Dependencias de Python
  ┣ 📜 Logo_jml.png           # Recurso visual corporativo
+ ┣ 📜 .gitignore             # Exclusión de cachés, historial WAL y secretos locales
  ┣ 📜 LICENSE                # Licencia MIT
  ┗ 📜 Readme.md              # Documentación técnica
 ```
