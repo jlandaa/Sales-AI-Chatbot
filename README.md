@@ -103,7 +103,7 @@ flowchart LR
  ┣ 📜 Logo_jml.png           # Recurso visual corporativo
  ┣ 📜 .gitignore             # Exclusión de cachés, historial WAL y secretos locales
  ┣ 📜 LICENSE                # Licencia MIT
- ┗ 📜 Readme.md              # Documentación técnica
+ ┗ 📜 README.md              # Documentación técnica
 ```
 
 ---
