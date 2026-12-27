@@ -81,8 +81,10 @@ flowchart LR
 
 ```text
 📦 Sales-AI-Chatbot
- ┣ 📂 .github/workflows
- ┃ ┗ 📜 ci.yml               # Pipeline de CI (Ruff check/format + Pytest en Python 3.12)
+ ┣ 📂 .github
+ ┃ ┣ 📂 workflows
+ ┃ ┃ ┗ 📜 ci.yml             # Pipeline de CI (Ruff check/format + Pytest en Python 3.12)
+ ┃ ┗ 📜 dependabot.yml       # Actualización mensual agrupada de GitHub Actions
  ┣ 📂 .streamlit             # Configuración de servidor para despliegue
  ┣ 📂 tests
  ┃ ┗ 📜 test_chatbot.py      # Suite de pruebas unitarias (27 casos: seguridad, parsing y UX)
