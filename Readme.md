@@ -1,12 +1,16 @@
 # 🤖 Chatbot de Ventas BI - Motor Text-to-SQL & Visual Analytics
 
 [![CI Quality](https://github.com/jlandaa/Sales-AI-Chatbot/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/jlandaa/Sales-AI-Chatbot/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/jlandaa/Sales-AI-Chatbot?color=blue&label=Release)](https://github.com/jlandaa/Sales-AI-Chatbot/releases/latest)
 [![Streamlit App](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://jml-ventas-ai.streamlit.app/)
+
 [![Python](https://img.shields.io/badge/Python-3.12-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
 [![LangChain](https://img.shields.io/badge/LangChain-1C3C3C?style=for-the-badge&logo=langchain&logoColor=white)](https://www.langchain.com/)
 [![Google BigQuery](https://img.shields.io/badge/Google_BigQuery-669DF6?style=for-the-badge&logo=google-cloud&logoColor=white)](https://cloud.google.com/bigquery)
 [![SQLite](https://img.shields.io/badge/SQLite-07405E?style=for-the-badge&logo=sqlite&logoColor=white)](https://www.sqlite.org/)
 [![Docker](https://img.shields.io/badge/Docker-2496ED?style=for-the-badge&logo=docker&logoColor=white)](https://www.docker.com/)
+[![Pytest](https://img.shields.io/badge/Pytest-0A9EDC?style=for-the-badge&logo=pytest&logoColor=white)](https://docs.pytest.org/)
+[![Ruff](https://img.shields.io/badge/Ruff-261230?style=for-the-badge&logo=ruff&logoColor=D7FF64)](https://docs.astral.sh/ruff/)
 
 Asistente de Business Intelligence impulsado por IA que traduce preguntas de negocio en lenguaje natural a consultas SQL validadas, las ejecuta directamente sobre la base de datos y selecciona automáticamente la visualización adecuada (**Text-to-SQL & Text-to-Chart**).
 
